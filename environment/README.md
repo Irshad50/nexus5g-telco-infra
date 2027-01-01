@@ -156,15 +156,17 @@ Go to **Project Settings -> Service connections -> New service connection -> SSH
      --attach-acr nexustelcoacr \
      --generate-ssh-keys
    ```
-3. **Step 3 — Fetch `kubectl` Credentials & Verify:**
+3. **Step 3 — Fetch `kubectl` Credentials & Deploy `kubernetes/` Manifests:**
    ```bash
    az aks get-credentials --resource-group RG-aks-dev --name aks-nexus5g-dev
    kubectl get nodes
+   kubectl apply -k ../kubernetes/
    ```
 
 #### Option B: Amazon Web Services (ECR + EKS)
-1. **Step 1 — Create ECR Repositories (Backend & Frontend):**
+1. **Step 1 — Create ECR Repositories (Database, Backend & Frontend):**
    ```bash
+   aws ecr create-repository --repository-name nexus5g-database --region ap-south-1
    aws ecr create-repository --repository-name nexus5g-backend --region ap-south-1
    aws ecr create-repository --repository-name nexus5g-frontend --region ap-south-1
    ```

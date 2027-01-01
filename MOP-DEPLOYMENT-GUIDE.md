@@ -67,16 +67,17 @@ Create **4 empty repositories** in your Azure DevOps Project (**Repos -> Files -
 
 | Repo # | Reference Repo Name | Local Folder to Push | Exact Files That Belong in This Repo | Pipeline YAML |
 | :--- | :--- | :--- | :--- | :--- |
-| **Repo 1** | **`telco-projec`** | `c:\MY_LAB\telco project` | `environment/`, `modules/`, `pipelines/`, `scripts/`, `docs/`, `.gitignore`, `.gitattributes`, `docker-compose.yml`, `README.md`, `MOP-DEPLOYMENT-GUIDE.md` | `/pipelines/infra-dev.yml` (`/infra-qa.yml`, `/infra-prod.yml`) |
-| **Repo 2** | **`database`** | `c:\MY_LAB\telco project\database` | `01_schema.sql`, `02_seed.sql`, `azure-pipelines.yml`, `docs/`, `.gitattributes`, `README.md` | `/azure-pipelines.yml` |
-| **Repo 3** | **`backend`** | `c:\MY_LAB\telco project\backend` | `main.py`, `auth.py`, `config.py`, `database.py`, `seed_data.py`, `requirements.txt`, `tests/`, `azure-pipelines.yml`, `docs/`, `.gitignore`, `.gitattributes`, `README.md` | `/azure-pipelines.yml` |
-| **Repo 4** | **`frontend`** | `c:\MY_LAB\telco project\frontend` | `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `src/`, `azure-pipelines.yml`, `docs/`, `.gitignore`, `.gitattributes`, `README.md` | `/azure-pipelines.yml` |
+| **Repo 1** | **`telco-projec`** (`nexus5g-telco-infra`) | `c:\MY_LAB\telco project` | `environment/`, `modules/`, `pipelines/`, `docker/`, `kubernetes/`, `scripts/`, `docs/`, `.gitignore`, `.gitattributes`, `README.md`, `MOP-DEPLOYMENT-GUIDE.md` | `/pipelines/infra-dev.yml` (`/infra-qa.yml`, `/infra-prod.yml`) |
+| **Repo 2** | **`database`** (`nexus5g-telco-database`) | `c:\MY_LAB\telco project\database` | `01_schema.sql`, `02_seed.sql`, `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `k8s/`, `azure-pipelines.yml`, `docs/`, `.gitattributes`, `README.md` | `/azure-pipelines.yml` |
+| **Repo 3** | **`backend`** (`nexus5g-telco-backend`) | `c:\MY_LAB\telco project\backend` | `main.py`, `auth.py`, `config.py`, `database.py`, `seed_data.py`, `requirements.txt`, `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `k8s/`, `tests/`, `azure-pipelines.yml`, `docs/`, `.gitignore`, `.gitattributes`, `README.md` | `/azure-pipelines.yml` |
+| **Repo 4** | **`frontend`** (`nexus5g-telco-frontend`) | `c:\MY_LAB\telco project\frontend` | `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `src/`, `nginx.conf`, `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `k8s/`, `azure-pipelines.yml`, `docs/`, `.gitignore`, `.gitattributes`, `README.md` | `/azure-pipelines.yml` |
 
 ### Purpose of Supporting Files in Repo 1
 - **`scripts/bootstrap-azure-backend.ps1`:** Run **once** on your workstation to create the Azure Storage account (`rg-tfstate-telco` / `aq01sa2` / `aqlog`) where Terraform stores its state file. Never run inside VMs.
 - **`.gitignore`:** Keeps temporary build/state artifacts (`.terraform/`, `node_modules/`, `.venv/`, `*.db`) out of Git, and isolates `database/`, `backend/`, and `frontend/` from Repo 1.
-- **`.gitattributes`:** Keeps `.sh`, `.sql`, `.tf`, `.yml` in Linux `LF` format so Ubuntu VMs never fail with Windows `\r` line-ending errors.
-- **`docker-compose.yml`:** Used **only** for Track 2 local Docker sandbox (`docker compose up --build`). Ignored by VM pipelines.
+- **`.gitattributes`:** Keeps `.sh`, `.sql`, `.tf`, `.yml`, `.yaml`, `Dockerfile`, and `nginx.conf` in Linux `LF` format so Ubuntu VMs and Linux containers never fail with Windows `\r` line-ending errors.
+- **`docker/` (`docker-compose.yml`, `.env.local.example`):** Used **only** for Track 2 full-stack Docker Compose deployment (defaults to building from the 3 GitHub app repos, or from local checkouts via `docker/.env.local.example`). Ignored by VM pipelines.
+- **`kubernetes/` (`00-namespace-secrets.yaml`..`03-frontend.yaml`, `kustomization.yaml`):** Used **only** for Track 3 Azure AKS Kubernetes deployment (`kubectl apply -k kubernetes/`). Ignored by VM pipelines.
 
 ---
 
@@ -199,7 +200,7 @@ Use this path if you do **not** have an Azure DevOps agent pool:
 
 ---
 
-# TRACK 2: Docker Containers (Local Compose + Azure ACR / AWS ECR)
+# TRACK 2: Docker Containers (`docker/docker-compose.yml` + Per-Repo Dockerfiles)
 
 ## Step 1: Verify Docker Desktop / Engine
 ```powershell
@@ -207,83 +208,66 @@ docker version
 docker compose version
 ```
 
-## Step 2A: Instant Local Sandbox (`docker-compose.yml` Included in Repo)
-```powershell
-cd "c:\MY_LAB\telco project"
-docker compose up --build -d
-docker compose ps
-```
-- **Verify Containers:** Wait ~30 seconds on first run, check `docker compose logs -f backend`, test `http://localhost:8080/health`, and open **`http://localhost:8080`** (`admin` / `Nexus@2026`).
-- **Stop & Reset:** `docker compose down -v`.
+## Step 2A: Full 3-Tier Stack (`nexus5g-telco-infra/docker/docker-compose.yml`)
+- **Works directly from GitHub `nexus5g-telco-infra` alone** (automatically builds `nexus5g-telco-database`, `nexus5g-telco-backend`, and `nexus5g-telco-frontend` from GitHub):
+  ```bash
+  git clone https://github.com/Irshad50/nexus5g-telco-infra.git
+  cd nexus5g-telco-infra
+  docker compose -f docker/docker-compose.yml up --build -d
+  ```
+- **Or if all 4 folders sit together locally (`database/`, `backend/`, `frontend/`):**
+  ```powershell
+  cd "c:\MY_LAB\telco project"
+  docker compose --env-file docker/.env.local.example -f docker/docker-compose.yml up --build -d
+  ```
+- **Verify Containers & Open UI:**
+  ```bash
+  docker compose -f docker/docker-compose.yml ps
+  curl -s http://localhost:8080/health
+  ```
+  Open **`http://localhost:8080`** and sign in (`admin` / `Nexus@2026`).
+- **Stop & Reset:** `docker compose -f docker/docker-compose.yml down -v`.
 
-## Step 2B: Build & Push Production Images for Azure ACR or AWS ECR
+## Step 2B: Push Tested Images to Azure ACR or AWS ECR (For Kubernetes)
+Each repo (`database/`, `backend/`, `frontend/`) already includes its tested `Dockerfile`:
 
-1. **Create Reference `Dockerfile` Files** (copy these two blueprints into `backend/Dockerfile` and `frontend/Dockerfile` + `frontend/nginx.conf`):
-   - `backend/Dockerfile`:
-     ```dockerfile
-     FROM python:3.12-slim
-     WORKDIR /app
-     RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
-     COPY requirements.txt .
-     RUN pip install --no-cache-dir -r requirements.txt
-     COPY . .
-     RUN pytest tests -v && rm -f test_nexus5g.db
-     EXPOSE 8000
-     CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
-     ```
-   - `frontend/nginx.conf`:
-     ```nginx
-     server {
-         listen 80;
-         root /usr/share/nginx/html;
-         index index.html;
-         location /api/ { proxy_pass http://nexus5g-api:8000/api/; }
-         location /health { proxy_pass http://nexus5g-api:8000/health; }
-         location / { try_files $uri $uri/ /index.html; }
-     }
-     ```
-   - `frontend/Dockerfile`:
-     ```dockerfile
-     FROM node:20-alpine AS build
-     WORKDIR /app
-     COPY package*.json ./
-     RUN npm ci
-     COPY . .
-     RUN npm run build
-     FROM nginx:1.27-alpine
-     COPY --from=build /app/dist /usr/share/nginx/html
-     COPY nginx.conf /etc/nginx/conf.d/default.conf
-     EXPOSE 80
-     ```
+1. **Microsoft Azure (ACR):**
+   ```bash
+   az group create -n RG-aks-dev -l centralindia
+   az acr create -g RG-aks-dev -n nexustelcoacr --sku Basic
+   az acr login --name nexustelcoacr
 
-2. **Push to Cloud Registry (Pick Azure ACR OR AWS ECR):**
-   *(In Git Bash / Linux terminal, from `cd "c:\MY_LAB\telco project"`. Replace `<ACR_NAME>` with a globally unique lowercase name or `<AWS_ACCOUNT_ID>` with your 12-digit AWS account ID.)*
-   - **Microsoft Azure (ACR):**
-     ```bash
-     az group create -n RG-aks-dev -l centralindia
-     az acr create -g RG-aks-dev -n nexustelcoacr --sku Basic
-     az acr login --name nexustelcoacr
-     docker build -t nexustelcoacr.azurecr.io/nexus5g-backend:v1 ./backend
-     docker build -t nexustelcoacr.azurecr.io/nexus5g-frontend:v1 ./frontend
-     docker push nexustelcoacr.azurecr.io/nexus5g-backend:v1
-     docker push nexustelcoacr.azurecr.io/nexus5g-frontend:v1
-     ```
-   - **Amazon Web Services (ECR):**
-     ```bash
-     aws ecr create-repository --repository-name nexus5g-backend --region ap-south-1
-     aws ecr create-repository --repository-name nexus5g-frontend --region ap-south-1
-     aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin <AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com
-     docker build -t <AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/nexus5g-backend:v1 ./backend
-     docker build -t <AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/nexus5g-frontend:v1 ./frontend
-     docker push <AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/nexus5g-backend:v1
-     docker push <AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/nexus5g-frontend:v1
-     ```
+   docker build -t nexustelcoacr.azurecr.io/nexus5g-database:v1 https://github.com/Irshad50/nexus5g-telco-database.git#main
+   docker build -t nexustelcoacr.azurecr.io/nexus5g-backend:v1  https://github.com/Irshad50/nexus5g-telco-backend.git#main
+   docker build -t nexustelcoacr.azurecr.io/nexus5g-frontend:v1 https://github.com/Irshad50/nexus5g-telco-frontend.git#main
+
+   docker push nexustelcoacr.azurecr.io/nexus5g-database:v1
+   docker push nexustelcoacr.azurecr.io/nexus5g-backend:v1
+   docker push nexustelcoacr.azurecr.io/nexus5g-frontend:v1
+   ```
+2. **Amazon Web Services (ECR):**
+   ```bash
+   aws ecr create-repository --repository-name nexus5g-database --region ap-south-1
+   aws ecr create-repository --repository-name nexus5g-backend --region ap-south-1
+   aws ecr create-repository --repository-name nexus5g-frontend --region ap-south-1
+   aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin <AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com
+
+   docker build -t <AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/nexus5g-database:v1 https://github.com/Irshad50/nexus5g-telco-database.git#main
+   docker build -t <AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/nexus5g-backend:v1  https://github.com/Irshad50/nexus5g-telco-backend.git#main
+   docker build -t <AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/nexus5g-frontend:v1 https://github.com/Irshad50/nexus5g-telco-frontend.git#main
+
+   docker push <AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/nexus5g-database:v1
+   docker push <AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/nexus5g-backend:v1
+   docker push <AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/nexus5g-frontend:v1
+   ```
 
 ---
 
-# TRACK 3: Kubernetes Deployment — Azure AKS & AWS EKS (Self-Contained SOP)
+# TRACK 3: Kubernetes Deployment — Azure AKS & AWS EKS (`kubernetes/` Manifests)
 
-## Step 1: Provision Cluster & Connect `kubectl`
+*(Validated YAML manifests are included directly in `kubernetes/` inside `nexus5g-telco-infra` — no manual YAML file writing required!)*
+
+## Step 1: Create Cluster & Connect `kubectl`
 
 - **Option A — Microsoft Azure (AKS attached to ACR):**
   ```bash
@@ -292,7 +276,7 @@ docker compose ps
   az aks get-credentials -g RG-aks-dev -n aks-nexus5g-dev
   kubectl get nodes
   ```
-- **Option B — Amazon Web Services (EKS with EBS CSI IAM Driver for PostgreSQL PVC):**
+- **Option B — Amazon Web Services (EKS with EBS CSI IAM Role):**
   ```bash
   eksctl create cluster --name eks-nexus5g-dev --region ap-south-1 --nodegroup-name workers --node-type t3.medium --nodes 2
   eksctl utils associate-iam-oidc-provider --cluster eks-nexus5g-dev --region ap-south-1 --approve
@@ -312,243 +296,30 @@ docker compose ps
   aws eks update-kubeconfig --region ap-south-1 --name eks-nexus5g-dev
   kubectl get nodes
   ```
-  - **Expected Result:** Both worker nodes report `STATUS = Ready`.
 
-## Step 2: Create Namespace, Secrets & SQL Init ConfigMap
-Run from `cd "c:\MY_LAB\telco project"` in Git Bash / Linux terminal:
+## Step 2: Deploy All 3 Tiers in Order (`kubernetes/`)
+*(If using AWS ECR or a custom ACR name, update the `image:` lines in `kubernetes/01-database.yaml`, `02-backend.yaml`, `03-frontend.yaml` first.)*
 ```bash
-kubectl create namespace nexus5g --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -f kubernetes/00-namespace-secrets.yaml
 
-kubectl create secret generic nexus5g-secrets -n nexus5g \
-  --from-literal=POSTGRES_DB=nexus5g \
-  --from-literal=POSTGRES_USER=nexus_app \
-  --from-literal=POSTGRES_PASSWORD=Nexus5gDb2026 \
-  --from-literal=DATABASE_URL=postgresql://nexus_app:Nexus5gDb2026@nexus5g-db.nexus5g.svc.cluster.local:5432/nexus5g \
-  --from-literal=JWT_SECRET=replace-with-random-32-char-jwt-secret \
-  --dry-run=client -o yaml | kubectl apply -f -
-
-kubectl create configmap nexus5g-db-init -n nexus5g \
-  --from-file=database/01_schema.sql \
-  --from-file=database/02_seed.sql \
-  --dry-run=client -o yaml | kubectl apply -f -
-```
-
-## Step 3: Deploy Tier 1 — PostgreSQL Database (`k8s-database.yaml`)
-```bash
-cat <<'EOF' | kubectl apply -f -
-apiVersion: apps/v1
-kind: StatefulSet
-metadata:
-  name: nexus5g-db
-  namespace: nexus5g
-spec:
-  serviceName: nexus5g-db
-  replicas: 1
-  selector:
-    matchLabels:
-      app: nexus5g-db
-  template:
-    metadata:
-      labels:
-        app: nexus5g-db
-    spec:
-      containers:
-        - name: postgres
-          image: postgres:16-alpine
-          ports:
-            - containerPort: 5432
-          envFrom:
-            - secretRef:
-                name: nexus5g-secrets
-          env:
-            - name: PGDATA
-              value: /var/lib/postgresql/data/pgdata
-          volumeMounts:
-            - name: pgdata
-              mountPath: /var/lib/postgresql/data
-            - name: init-sql
-              mountPath: /docker-entrypoint-initdb.d
-          readinessProbe:
-            exec:
-              command: ["pg_isready", "-U", "nexus_app", "-d", "nexus5g"]
-            initialDelaySeconds: 10
-            periodSeconds: 5
-      volumes:
-        - name: init-sql
-          configMap:
-            name: nexus5g-db-init
-  volumeClaimTemplates:
-    - metadata:
-        name: pgdata
-      spec:
-        accessModes: ["ReadWriteOnce"]
-        resources:
-          requests:
-            storage: 10Gi
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: nexus5g-db
-  namespace: nexus5g
-spec:
-  selector:
-    app: nexus5g-db
-  ports:
-    - port: 5432
-      targetPort: 5432
-EOF
+kubectl apply -f kubernetes/01-database.yaml
 kubectl rollout status statefulset/nexus5g-db -n nexus5g
-kubectl exec -n nexus5g statefulset/nexus5g-db -- psql -U nexus_app -d nexus5g -c "\dt"
-```
-- **Expected Result:** `12` relational tables listed (`users`, `clusters`, `sites`, `sectors`, etc.).
 
-## Step 4: Deploy Tier 2 — FastAPI Backend (`k8s-backend.yaml`)
-Export your registry prefix first (`BACKEND_IMAGE=nexustelcoacr.azurecr.io/nexus5g-backend:v1` on Azure, or `<AWS_ACCOUNT_ID>.dkr.ecr.ap-south-1.amazonaws.com/nexus5g-backend:v1` on AWS):
-```bash
-export BACKEND_IMAGE="nexustelcoacr.azurecr.io/nexus5g-backend:v1"
-cat <<EOF | kubectl apply -f -
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: nexus5g-api
-  namespace: nexus5g
-spec:
-  replicas: 2
-  selector:
-    matchLabels:
-      app: nexus5g-api
-  template:
-    metadata:
-      labels:
-        app: nexus5g-api
-    spec:
-      containers:
-        - name: api
-          image: ${BACKEND_IMAGE}
-          ports:
-            - containerPort: 8000
-          env:
-            - name: DATABASE_URL
-              valueFrom:
-                secretKeyRef:
-                  name: nexus5g-secrets
-                  key: DATABASE_URL
-            - name: JWT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: nexus5g-secrets
-                  key: JWT_SECRET
-            - name: CORS_ORIGINS
-              value: "*"
-          readinessProbe:
-            httpGet:
-              path: /health
-              port: 8000
-            initialDelaySeconds: 5
-            periodSeconds: 5
-          livenessProbe:
-            httpGet:
-              path: /health
-              port: 8000
-            initialDelaySeconds: 15
-            periodSeconds: 10
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: nexus5g-api
-  namespace: nexus5g
-spec:
-  selector:
-    app: nexus5g-api
-  ports:
-    - port: 8000
-      targetPort: 8000
-EOF
+kubectl apply -f kubernetes/02-backend.yaml
 kubectl rollout status deployment/nexus5g-api -n nexus5g
-kubectl run curl-check --rm -it --restart=Never -n nexus5g --image=curlimages/curl -- http://nexus5g-api:8000/health
+
+kubectl apply -f kubernetes/03-frontend.yaml
+kubectl rollout status deployment/nexus5g-ui -n nexus5g
 ```
-- **Expected Result:** `{"status":"ok","service":"nexus5g-api","database":"postgresql"}`.
+*(Or apply all manifests together cleanly via Kustomize: `kubectl apply -k kubernetes/`.)*
 
-## Step 5: Deploy Tier 3 — Frontend UI & External LoadBalancer (`k8s-frontend.yaml`)
-Export your frontend image (`FRONTEND_IMAGE=nexustelcoacr.azurecr.io/nexus5g-frontend:v1` or ECR equivalent):
+## Step 3: Verify Pods, DB & Public Endpoint
 ```bash
-export FRONTEND_IMAGE="nexustelcoacr.azurecr.io/nexus5g-frontend:v1"
-cat <<EOF | kubectl apply -f -
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: nexus5g-nginx-conf
-  namespace: nexus5g
-data:
-  default.conf: |
-    server {
-        listen 80;
-        root /usr/share/nginx/html;
-        index index.html;
-
-        location /api/ {
-            proxy_pass http://nexus5g-api.nexus5g.svc.cluster.local:8000/api/;
-            proxy_http_version 1.1;
-            proxy_set_header Host \$host;
-            proxy_set_header X-Real-IP \$remote_addr;
-            proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-            proxy_read_timeout 120s;
-        }
-        location /health {
-            proxy_pass http://nexus5g-api.nexus5g.svc.cluster.local:8000/health;
-        }
-        location / {
-            try_files \$uri \$uri/ /index.html;
-        }
-    }
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: nexus5g-ui
-  namespace: nexus5g
-spec:
-  replicas: 2
-  selector:
-    matchLabels:
-      app: nexus5g-ui
-  template:
-    metadata:
-      labels:
-        app: nexus5g-ui
-    spec:
-      containers:
-        - name: web
-          image: ${FRONTEND_IMAGE}
-          ports:
-            - containerPort: 80
-          volumeMounts:
-            - name: nginx-conf
-              mountPath: /etc/nginx/conf.d/default.conf
-              subPath: default.conf
-      volumes:
-        - name: nginx-conf
-          configMap:
-            name: nexus5g-nginx-conf
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: nexus5g-ui
-  namespace: nexus5g
-spec:
-  type: LoadBalancer
-  selector:
-    app: nexus5g-ui
-  ports:
-    - port: 80
-      targetPort: 80
-EOF
+kubectl exec -n nexus5g statefulset/nexus5g-db -- psql -U nexus_app -d nexus5g -c "\dt"
+kubectl run curl-check --rm -it --restart=Never -n nexus5g --image=curlimages/curl -- http://nexus5g-api:8000/health
 kubectl get svc nexus5g-ui -n nexus5g -w
 ```
-Wait for `EXTERNAL-IP` (Azure LoadBalancer IP or AWS ELB hostname), verify `http://<EXTERNAL-IP>/health`, open `http://<EXTERNAL-IP>`, and sign in (`admin` / `Nexus@2026`).
+Once `EXTERNAL-IP` appears, test `http://<EXTERNAL-IP>/health` and open **`http://<EXTERNAL-IP>`** (`admin` / `Nexus@2026`).
 
 ---
 

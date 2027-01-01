@@ -1,0 +1,77 @@
+services:
+  postgres:
+    build:
+      context: ${DB_CONTEXT:-https://github.com/Irshad50/nexus5g-telco-database.git#main}
+      dockerfile: Dockerfile
+    image: ${REGISTRY_PREFIX:-}nexus5g-database:${TAG:-v1}
+    container_name: nexus5g-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nexus5g}
+      POSTGRES_USER: ${POSTGRES_USER:-nexus_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-Nexus5gDb2026}
+    ports:
+      - "5432:5432"
+    volumes:
+      - nexus5g_pgdata:/var/lib/postgresql/data
+    networks:
+      - nexus5g-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexus_app -d nexus5g"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  nexus5g-api:
+    build:
+      context: ${BACKEND_CONTEXT:-https://github.com/Irshad50/nexus5g-telco-backend.git#main}
+      dockerfile: Dockerfile
+    image: ${REGISTRY_PREFIX:-}nexus5g-backend:${TAG:-v1}
+    container_name: nexus5g-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://nexus_app:Nexus5gDb2026@postgres:5432/nexus5g}
+      JWT_SECRET: ${JWT_SECRET:-nexus5g-docker-jwt-secret-change-me}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      nexus5g-net:
+        aliases:
+          - backend
+          - nexus5g-api
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  frontend:
+    build:
+      context: ${FRONTEND_CONTEXT:-https://github.com/Irshad50/nexus5g-telco-frontend.git#main}
+      dockerfile: Dockerfile
+    image: ${REGISTRY_PREFIX:-}nexus5g-frontend:${TAG:-v1}
+    container_name: nexus5g-ui
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      nexus5g-api:
+        condition: service_healthy
+    networks:
+      - nexus5g-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  nexus5g_pgdata:
+
+networks:
+  nexus5g-net:
+    driver: bridge

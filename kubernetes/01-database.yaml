@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: nexus5g-db
+  namespace: nexus5g
+spec:
+  serviceName: nexus5g-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nexus5g-db
+  template:
+    metadata:
+      labels:
+        app: nexus5g-db
+    spec:
+      containers:
+        - name: postgres
+          image: nexustelcoacr.azurecr.io/nexus5g-database:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5432
+              name: postgres
+          envFrom:
+            - secretRef:
+                name: nexus5g-secrets
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "nexus_app", "-d", "nexus5g"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "nexus_app", "-d", "nexus5g"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+  volumeClaimTemplates:
+    - metadata:
+        name: pgdata
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nexus5g-db
+  namespace: nexus5g
+spec:
+  selector:
+    app: nexus5g-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432

@@ -1,0 +1,85 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nexus5g-nginx-conf
+  namespace: nexus5g
+data:
+  default.conf: |
+    server {
+        listen 80;
+        server_name _;
+
+        root /usr/share/nginx/html;
+        index index.html;
+
+        location /api/ {
+            proxy_pass http://nexus5g-api.nexus5g.svc.cluster.local:8000/api/;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_read_timeout 120s;
+        }
+
+        location /health {
+            proxy_pass http://nexus5g-api.nexus5g.svc.cluster.local:8000/health;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+        }
+
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexus5g-ui
+  namespace: nexus5g
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: nexus5g-ui
+  template:
+    metadata:
+      labels:
+        app: nexus5g-ui
+    spec:
+      containers:
+        - name: web
+          image: nexustelcoacr.azurecr.io/nexus5g-frontend:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+              name: http
+          volumeMounts:
+            - name: nginx-conf
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 5
+      volumes:
+        - name: nginx-conf
+          configMap:
+            name: nexus5g-nginx-conf
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nexus5g-ui
+  namespace: nexus5g
+spec:
+  type: LoadBalancer
+  selector:
+    app: nexus5g-ui
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
