@@ -33,6 +33,13 @@ spec:
                   key: JWT_SECRET
             - name: CORS_ORIGINS
               value: "*"
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
           readinessProbe:
             httpGet:
               path: /health

@@ -1,0 +1,38 @@
+flowchart TB
+    subgraph CMD["1. Developer Docker Commands (Option A Full Stack OR Option B 10-Step Workflow)"]
+        direction LR
+        C_FULL["Option A: Full 3-Tier Compose\ndocker compose -f docker/docker-compose.yml up --build -d\n(Runs Database + Backend + Frontend together)"]
+        C_TEN["Option B: Standard 10-Step Individual Workflow\n#1 build -> #2 images -> #3 run -d -> #4 ps / ps -a\n#5 exec -it -> #6 logs -> #7 stop & rm -> #8 tag -> #9 push -> #10 pull"]
+    end
+
+    subgraph NET["2. Isolated Bridge Network (nexus5g-net) — Ordered Healthcheck Boot"]
+        direction LR
+        DB["Tier 1: nexus5g-db\npostgres:16-alpine | Port :5432\nBaked: 01_schema.sql + 02_seed.sql\nHealth: pg_isready -U nexus_app -d nexus5g"]
+        API["Tier 2: nexus5g-api\npython:3.12-slim + uvicorn | Port :8000\ndepends_on healthy + 15x DB Startup Retry\nHealth: curl http://127.0.0.1:8000/health"]
+        UI["Tier 3: nexus5g-ui\nnginx:1.27-alpine + Vite ./dist | Port 8080:80\nRuntime DNS resolver 127.0.0.11\nProxies /api/* & /health -> nexus5g-api:8000"]
+        DB -->|"depends_on: healthy\nTCP :5432"| API -->|"depends_on: healthy\nHTTP :8000"| UI
+    end
+
+    subgraph VERIFY["3. Live Verification & Expected Responses"]
+        direction LR
+        CHK["docker compose -f docker/docker-compose.yml ps\nAll 3 containers show Up (healthy)"]
+        API_OK["curl -s http://localhost:8080/health\nReturns: status: ok | database: postgresql"]
+        LIVE["Open Browser: http://localhost:8080\nLogin: admin / Nexus@2026 -> Live NOC Dashboard"]
+        CHK --> API_OK --> LIVE
+    end
+
+    CMD --> NET --> VERIFY
+
+    style CMD fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style NET fill:#1E3A8A,stroke:#172554,color:#FFFFFF
+    style VERIFY fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+
+    classDef lavNode fill:#ECECFF,stroke:#9370DB,color:#1E293B
+    classDef dbGreen fill:#047857,stroke:#064E3B,color:#FFFFFF
+    classDef apiAmber fill:#B45309,stroke:#78350F,color:#FFFFFF
+    classDef uiBlue fill:#2563EB,stroke:#93C5FD,color:#FFFFFF
+
+    class C_FULL,C_TEN,CHK,API_OK lavNode
+    class DB,LIVE dbGreen
+    class API apiAmber
+    class UI uiBlue

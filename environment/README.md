@@ -124,7 +124,9 @@ Go to **Project Settings -> Service connections -> New service connection -> SSH
 
 ## Track 2 & Track 3 Infrastructure: Docker Registries & Kubernetes (Azure AKS vs. AWS EKS)
 
-*(Use this section when deploying containerized workloads instead of the 3 VMs above. Note: Kubernetes cluster manifests are reference blueprints — the repo's built-in `.tf` files target the 3-VM architecture.)*
+![NEXUS 5G Azure AKS Deployment Flow](../docs/diagrams/kubernetes-aks-flow.png)
+
+*(Use this section to provision Azure ACR + AKS or AWS ECR + EKS infrastructure for the repository's `docker/` Compose and `kubernetes/` AKS manifests — the `.tf` modules target the Track 1 3-VM architecture.)*
 
 ### Cloud Infrastructure Equivalency (Azure vs. AWS)
 

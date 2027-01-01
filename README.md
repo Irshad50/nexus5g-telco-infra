@@ -70,46 +70,125 @@ Pick **ONE** track below — never mix Track 1 (VMs) and Track 3 (Kubernetes) in
 
 ---
 
-## 7. Track 2 — Docker Step-by-Step (`docker/docker-compose.yml`)
+## 7. Track 2 — Docker Step-by-Step (`docker/docker-compose.yml` + Individual Images)
 
-Each of the 4 repositories now ships its own tested `Dockerfile` and `docker-compose.yml` — **no broken local paths when cloned from GitHub**.
+![NEXUS 5G Docker Architecture and Workflow](./docs/diagrams/docker-workflow.png)
 
-### Option A: Run Full 3-Tier Stack from `nexus5g-telco-infra`
-1. **Step 1 — Clone & Verify Docker:**
-   ```bash
-   git clone https://github.com/Irshad50/nexus5g-telco-infra.git
-   cd nexus5g-telco-infra
-   docker version && docker compose version
-   ```
-2. **Step 2 — Start Database + Backend + Frontend Together:**
-   - **Direct from GitHub repos (works even when only `nexus5g-telco-infra` is cloned):**
-     ```bash
-     docker compose -f docker/docker-compose.yml up --build -d
-     ```
-   - **Or if you have all 4 sibling folders locally (`database/`, `backend/`, `frontend/`):**
-     ```bash
-     docker compose --env-file docker/.env.local.example -f docker/docker-compose.yml up --build -d
-     ```
-3. **Step 3 — Verify Health & Open UI:**
-   ```bash
-   docker compose -f docker/docker-compose.yml ps
-   curl -s http://localhost:8080/health
-   # Expected: {"status":"ok","service":"nexus5g-api","database":"postgresql"}
-   ```
-   Open **`http://localhost:8080`** and sign in with **`admin` / `Nexus@2026`**.
-4. **Step 4 — Stop & Reset Volumes:**
-   ```bash
-   docker compose -f docker/docker-compose.yml down -v
-   ```
+*Editable Mermaid Source: [docs/diagrams/docker-workflow.mmd](./docs/diagrams/docker-workflow.mmd)*
 
-### Option B: Run Any Individual App Repo Standalone via Docker
-- **Backend Only (FastAPI + SQLite on `:8000`):** Clone `nexus5g-telco-backend` -> `docker compose up --build -d` -> `http://localhost:8000/health` & `http://localhost:8000/docs`
-- **Database Only (PostgreSQL 16 + Seeded 12 Tables on `:5432`):** Clone `nexus5g-telco-database` -> `docker compose up --build -d`
-- **Frontend Only (`nginx:1.27-alpine` on `:8080`):** Clone `nexus5g-telco-frontend` -> `docker compose up --build -d`
+Each of the 4 repositories ships its own `Dockerfile` and `docker-compose.yml` — **no broken paths when cloned from GitHub**. Use **Option A** to launch all 3 connected containers in one command, or **Option B** to practice/run every individual Docker step from `build` to `pull`.
+
+### Option A: Run Full 3-Tier Stack Together (`nexus5g-telco-infra`)
+```bash
+# 1. Clone repo and check Docker installation
+git clone https://github.com/Irshad50/nexus5g-telco-infra.git
+cd nexus5g-telco-infra
+docker version && docker compose version
+```
+*Why we use this:* Downloads `docker/docker-compose.yml` and confirms Docker Engine and Docker Compose are installed and running.
+
+```bash
+# 2. Build & start Database + Backend + Frontend together (direct from GitHub repos)
+docker compose -f docker/docker-compose.yml up --build -d
+```
+*Why we use this:* Automatically builds all 3 images from GitHub, waits until PostgreSQL and FastAPI pass their healthchecks, and connects them on `nexus5g-net`.
+
+```bash
+# 2 (Alternative). If you already cloned database/, backend/, and frontend/ next to this folder
+docker compose --env-file docker/.env.local.example -f docker/docker-compose.yml up --build -d
+```
+*Why we use this:* Uses your local sibling folders instead of pulling from GitHub during build.
+
+```bash
+# 3. Verify running containers, logs, and API health
+docker compose -f docker/docker-compose.yml ps
+docker compose -f docker/docker-compose.yml logs --tail=50
+curl -s http://localhost:8080/health
+# Expected: {"status":"ok","service":"nexus5g-api","database":"postgresql"}
+```
+*Why we use this:* Confirms all 3 services are `healthy`, checks recent startup logs, and proves Nginx is reaching FastAPI and PostgreSQL. Then open **`http://localhost:8080`** and sign in with **`admin` / `Nexus@2026`**.
+
+```bash
+# 4. Stop and remove containers + database volume
+docker compose -f docker/docker-compose.yml down -v
+```
+*Why we use this:* Cleanly stops and removes all 3 containers, the bridge network, and the `nexus5g_pgdata` volume for a completely clean reset.
+
+### Option B: Standard 10-Step Docker Workflow (Build, Run, Debug, Push, Pull)
+Every app repo ([Database](https://github.com/Irshad50/nexus5g-telco-database), [Backend](https://github.com/Irshad50/nexus5g-telco-backend), [Frontend](https://github.com/Irshad50/nexus5g-telco-frontend)) follows this exact 10-step Docker lifecycle *(shown below using the Backend image as an example; repeat the same pattern in `database/` and `frontend/`)*:
+
+```bash
+# 1. Build image (run inside the cloned app folder)
+docker build -t nexus5g-backend:v1 .
+```
+*Why we use this:* Reads the folder's `Dockerfile` and creates a reusable local Docker image tagged `v1`.
+
+```bash
+# 2. List images
+docker images
+```
+*Why we use this:* Shows all built images on your machine so you can confirm name, tag, and size.
+
+```bash
+# 3. Run container
+docker run -d --name nexus5g-api -p 8000:8000 nexus5g-backend:v1
+```
+*Why we use this:* Starts a live container in the background (`-d`), assigns it a readable name (`--name`), and maps container port `8000` to host port `8000`.
+
+```bash
+# 4. Check containers
+docker ps
+docker ps -a
+```
+*Why we use this:* `docker ps` lists only running containers; `docker ps -a` lists all containers including stopped or crashed ones.
+
+```bash
+# 5. Enter container
+docker exec -it nexus5g-api bash
+```
+*Why we use this:* Opens an interactive shell inside the running container to inspect files or test commands (`bash` for Backend, `sh` for Alpine Database/Frontend; type `exit` to leave).
+
+```bash
+# 6. Check logs
+docker logs nexus5g-api
+```
+*Why we use this:* Displays console output from the app inside the container so you can verify startup or inspect errors.
+
+```bash
+# 7. Stop and remove
+docker stop nexus5g-api
+docker rm nexus5g-api
+```
+*Why we use this:* Stops the running container (`stop`) and deletes the container instance (`rm`) before re-running.
+
+```bash
+# 8. Tag image
+docker tag nexus5g-backend:v1 YOUR_USERNAME/nexus5g-backend:v1
+```
+*Why we use this:* Attaches your Docker Hub username (or `nexustelcoacr.azurecr.io/` for Azure ACR) so Docker knows which registry to push to.
+
+```bash
+# 9. Login and push
+docker login
+docker push YOUR_USERNAME/nexus5g-backend:v1
+```
+*Why we use this:* Authenticates your registry account and uploads the tested image to the remote registry.
+
+```bash
+# 10. Pull on another server
+docker pull YOUR_USERNAME/nexus5g-backend:v1
+```
+*Why we use this:* Downloads the exact pre-built image onto another server, VM, or Kubernetes node without rebuilding.
+
+- **Per-Repo Step-by-Step Guides:** See [database/README.md](https://github.com/Irshad50/nexus5g-telco-database#track-2-run-database-using-docker-step-by-step-guide), [backend/README.md](https://github.com/Irshad50/nexus5g-telco-backend#track-2-run-backend-api-using-docker-step-by-step-guide), and [frontend/README.md](https://github.com/Irshad50/nexus5g-telco-frontend#track-2-run-frontend-ui-using-docker-step-by-step-guide) for each service's exact port, shell (`sh` vs `bash`), and environment flags.
 
 ---
 
 ## 8. Track 3 — Kubernetes Deployment Step-by-Step (Azure AKS Recommended)
+
+![NEXUS 5G Azure AKS Deployment Flow](./docs/diagrams/kubernetes-aks-flow.png)
+
+*Editable Mermaid Source: [docs/diagrams/kubernetes-aks-flow.mmd](./docs/diagrams/kubernetes-aks-flow.mmd)*
 
 All AKS manifests live ready to apply inside **`kubernetes/`** (`00-namespace-secrets.yaml`, `01-database.yaml`, `02-backend.yaml`, `03-frontend.yaml`, `kustomization.yaml`).
 

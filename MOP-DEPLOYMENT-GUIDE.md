@@ -7,7 +7,7 @@
 | **Supported Tracks** | **Track 1:** Azure VMs (CI/CD or Direct SSH) \| **Track 2:** Docker Containers \| **Track 3:** Kubernetes (Azure AKS / AWS EKS) |
 | **Target Audience** | DevOps Engineers, Cloud Architects, and First-Time Deployers (Zero Prior Setup Assumed) |
 | **Estimated Time** | `10–15 min` (Track 1A / 2A) \| `20–30 min` (Track 1B / Track 3 Cluster Provisioning + Deploy) |
-| **Built-In vs. Reference** | **Track 1 (Azure VMs)** & **Track 2A (`docker-compose.yml`)** are built into the repo; **Track 2B/3** include complete copy-ready templates |
+| **Built-In vs. Reference** | **Track 1 (Azure VMs + ADO Pipelines)**, **Track 2 (`docker/docker-compose.yml` + Per-Repo Dockerfiles)** & **Track 3 (`kubernetes/` AKS Manifests)** are built directly into the repos |
 
 ![NEXUS 5G Deployment Tracks Overview](./docs/diagrams/deployment-tracks.png)
 
@@ -60,6 +60,10 @@ When pushing to Azure Repos (`git push`), if Git asks for a username/password an
 ---
 
 # TRACK 1: Virtual Machine Deployment (Azure Built-In IaC & Pipelines)
+
+![NEXUS 5G VM and Pipeline Enterprise HLD](./docs/diagrams/nexus5g-hld.png)
+
+![NEXUS 5G 3-Subnet Network Isolation LLD](./docs/diagrams/nexus5g-lld.png)
 
 ## 1. Repository Map (4 Separate Azure Repos)
 
@@ -200,13 +204,16 @@ Use this path if you do **not** have an Azure DevOps agent pool:
 
 ---
 
-# TRACK 2: Docker Containers (`docker/docker-compose.yml` + Per-Repo Dockerfiles)
+# TRACK 2: Docker Containers (`docker/docker-compose.yml` + Per-Repo Step 1–10 Workflow)
+
+![NEXUS 5G Docker Container Workflow](./docs/diagrams/docker-workflow.png)
 
 ## Step 1: Verify Docker Desktop / Engine
 ```powershell
 docker version
 docker compose version
 ```
+*Why we use this:* Confirms Docker Engine and Docker Compose are installed and running before building any container.
 
 ## Step 2A: Full 3-Tier Stack (`nexus5g-telco-infra/docker/docker-compose.yml`)
 - **Works directly from GitHub `nexus5g-telco-infra` alone** (automatically builds `nexus5g-telco-database`, `nexus5g-telco-backend`, and `nexus5g-telco-frontend` from GitHub):
@@ -215,20 +222,52 @@ docker compose version
   cd nexus5g-telco-infra
   docker compose -f docker/docker-compose.yml up --build -d
   ```
+  *Why we use this:* Builds all 3 service images, starts PostgreSQL -> Backend -> Nginx in healthcheck order, and connects them on `nexus5g-net`.
 - **Or if all 4 folders sit together locally (`database/`, `backend/`, `frontend/`):**
   ```powershell
   cd "c:\MY_LAB\telco project"
   docker compose --env-file docker/.env.local.example -f docker/docker-compose.yml up --build -d
   ```
+  *Why we use this:* Points Compose at your local app folders instead of cloning from GitHub during build.
 - **Verify Containers & Open UI:**
   ```bash
   docker compose -f docker/docker-compose.yml ps
+  docker compose -f docker/docker-compose.yml logs --tail=50
   curl -s http://localhost:8080/health
   ```
-  Open **`http://localhost:8080`** and sign in (`admin` / `Nexus@2026`).
-- **Stop & Reset:** `docker compose -f docker/docker-compose.yml down -v`.
+  *Why we use this:* Confirms all 3 containers are healthy, shows recent logs, and proves Frontend (`:8080`) reaches FastAPI (`/health`). Open **`http://localhost:8080`** and sign in (`admin` / `Nexus@2026`).
+- **Stop & Reset:** `docker compose -f docker/docker-compose.yml down -v` *(stops containers and deletes `nexus5g_pgdata` volume for a clean reset)*.
 
-## Step 2B: Push Tested Images to Azure ACR or AWS ECR (For Kubernetes)
+## Step 2B: Individual Container Step 1–10 Reference (Any App Repo)
+Run inside `database/`, `backend/`, or `frontend/` (full service-specific flags live in each repo's `README.md`):
+
+```bash
+# 1. Build image -> compiles/packages the repo's Dockerfile into a local image
+docker build -t nexus5g-backend:v1 .
+# 2. List images -> verifies the image exists locally
+docker images
+# 3. Run container -> starts the service in background and maps host:container ports
+docker run -d --name nexus5g-api -p 8000:8000 nexus5g-backend:v1
+# 4. Check containers -> 'ps' shows running; 'ps -a' includes stopped/failed containers
+docker ps
+docker ps -a
+# 5. Enter container -> opens shell inside container ('bash' for backend; 'sh' for Alpine db/frontend)
+docker exec -it nexus5g-api bash
+# 6. Check logs -> inspects live startup and error logs
+docker logs nexus5g-api
+# 7. Stop and remove -> cleanly stops and deletes the container before re-running
+docker stop nexus5g-api
+docker rm nexus5g-api
+# 8. Tag image -> adds Docker Hub username or Azure ACR/AWS ECR registry path
+docker tag nexus5g-backend:v1 YOUR_USERNAME/nexus5g-backend:v1
+# 9. Login and push -> signs in to the registry and uploads the tested image
+docker login
+docker push YOUR_USERNAME/nexus5g-backend:v1
+# 10. Pull on another server -> downloads the ready image on another host or cluster node
+docker pull YOUR_USERNAME/nexus5g-backend:v1
+```
+
+## Step 2C: Push Tested Images to Azure ACR or AWS ECR (For Kubernetes)
 Each repo (`database/`, `backend/`, `frontend/`) already includes its tested `Dockerfile`:
 
 1. **Microsoft Azure (ACR):**
@@ -264,6 +303,8 @@ Each repo (`database/`, `backend/`, `frontend/`) already includes its tested `Do
 ---
 
 # TRACK 3: Kubernetes Deployment — Azure AKS & AWS EKS (`kubernetes/` Manifests)
+
+![NEXUS 5G Kubernetes AKS Flow](./docs/diagrams/kubernetes-aks-flow.png)
 
 *(Validated YAML manifests are included directly in `kubernetes/` inside `nexus5g-telco-infra` — no manual YAML file writing required!)*
 
@@ -340,7 +381,7 @@ Once `EXTERNAL-IP` appears, test `http://<EXTERNAL-IP>/health` and open **`http:
 | Track | Command to Cleanly Tear Down Environment |
 | :--- | :--- |
 | **Track 1 (Azure VMs)** | `cd "c:\MY_LAB\telco project\environment\dev" && terraform destroy -var-file="dev.tfvars"` |
-| **Track 2A (Local Docker)** | `cd "c:\MY_LAB\telco project" && docker compose down -v` |
+| **Track 2A (Local Docker)** | `cd "c:\MY_LAB\telco project" && docker compose -f docker/docker-compose.yml down -v` |
 | **Track 3 (Kubernetes App Only)** | `kubectl delete namespace nexus5g` |
 | **Track 3 (Full AKS / EKS Cluster)** | **Azure:** `az group delete -n RG-aks-dev --yes --no-wait` \| **AWS:** `eksctl delete cluster --name eks-nexus5g-dev --region ap-south-1` |
 
@@ -373,7 +414,7 @@ Before promoting from Dev/Demo to regulated enterprise production, apply these 5
 ## Notes & Exceptional Cases
 
 1. **`scripts/bootstrap-azure-backend.ps1` vs. `infra-dev.yml`:** Run `.\scripts\bootstrap-azure-backend.ps1` once in local PowerShell before `infra-dev.yml`. Never click `.ps1` in Azure DevOps browser. `infra-dev.yml` only stores state inside your remote backend storage account.
-2. **`docker-compose.yml` Scope:** None of the 4 Azure DevOps VM pipelines use Docker. Use `docker-compose.yml` strictly for Track 2A local testing.
+2. **`docker/` & `kubernetes/` Scope:** None of the 4 Azure DevOps VM pipelines deploy Docker or Kubernetes. Use `docker/docker-compose.yml` strictly for Track 2 container deployment and `kubernetes/` strictly for Track 3 AKS/EKS deployment.
 3. **Azure Repos Starter Files:** Always uncheck **"Add a README"** and keep **".gitignore: None"**. If created accidentally (`rejected (fetch first)`), use `git push -u origin main --force` once on that brand-new repo.
 4. **10-vCPU Quota Across `dev`, `qa`, `prod` (VMs):** Each environment deploys 3 `Standard_D2als_v6` VMs (**6 vCPUs**). Deploy 1 environment at a time or request a vCPU quota increase in Azure Portal.
 5. **Switching App Pipelines Across Environments (`dev`, `qa`, `prod`):** Update your 3 SSH Service Connections to the target environment's VM Public IPs & passwords (`Telco@9113#Qa1` / `Telco@9113#Prod`), and override `DB_PRIVATE_IP` (`10.20.3.10` QA / `10.30.3.10` Prod) and `BACKEND_PRIVATE_IP` (`10.20.2.10` QA / `10.30.2.10` Prod).

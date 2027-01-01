@@ -1,0 +1,40 @@
+flowchart TB
+    subgraph PREP["1. Azure Resource Group, ACR & AKS Cluster Setup"]
+        direction LR
+        AZ1["Step 1: Provision Cluster\naz group create -n RG-aks-dev\naz acr create -n nexustelcoacr\naz aks create --attach-acr nexustelcoacr"]
+        AZ2["Step 2: Build & Push Images\naz acr login --name nexustelcoacr\ndocker build & push -> database:v1\nbackend:v1 | frontend:v1"]
+        AZ3["Step 2B: Connect kubectl\naz aks get-credentials -g RG-aks-dev -n aks-nexus5g-dev\nkubectl get nodes -> Ready"]
+        AZ1 --> AZ2 --> AZ3
+    end
+
+    subgraph AKS["2. Ordered Kubernetes Deployment (Namespace: nexus5g)"]
+        direction LR
+        K0["Step 3: Namespace & Secrets\n00-namespace-secrets.yaml\nSecret: POSTGRES_*, DATABASE_URL, JWT_SECRET"]
+        K1["Step 4A: Database StatefulSet\n01-database.yaml (PGDATA subdir + 10Gi PVC)\nWait: rollout status -> ClusterIP :5432"]
+        K2["Step 4B: Backend API (2 Replicas)\n02-backend.yaml (Requests/Limits + /health)\nWait: rollout status -> ClusterIP :8000"]
+        K3["Step 4C: Frontend Nginx (2 Replicas)\n03-frontend.yaml (ConfigMap + Liveness/Readiness)\nProxies /api/ -> nexus5g-api.nexus5g.svc.cluster.local:8000"]
+        K0 --> K1 --> K2 --> K3
+    end
+
+    subgraph EDGE["3. External LoadBalancer & Live Verification"]
+        direction LR
+        LB["Step 5: Watch External IP\nkubectl get svc nexus5g-ui -n nexus5g -w\nAzure LoadBalancer :80 -> EXTERNAL-IP"]
+        OK["Step 6: Verify Live Endpoint\ncurl http://EXTERNAL-IP/health -> status: ok\nOpen http://EXTERNAL-IP -> admin / Nexus@2026"]
+        LB --> OK
+    end
+
+    PREP --> AKS --> EDGE
+
+    style PREP fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style AKS fill:#1E3A8A,stroke:#172554,color:#FFFFFF
+    style EDGE fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+
+    classDef lav fill:#ECECFF,stroke:#9370DB,color:#1E293B
+    classDef greenBox fill:#047857,stroke:#064E3B,color:#FFFFFF
+    classDef amberBox fill:#B45309,stroke:#78350F,color:#FFFFFF
+    classDef blueBox fill:#2563EB,stroke:#93C5FD,color:#FFFFFF
+
+    class AZ1,AZ2,AZ3,K0 lav
+    class K1,OK greenBox
+    class K2 amberBox
+    class K3,LB blueBox

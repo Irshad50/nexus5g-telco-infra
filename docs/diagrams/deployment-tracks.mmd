@@ -17,16 +17,16 @@ flowchart LR
 
     subgraph T2["Track 2: Docker Containers"]
         direction TB
-        D1["Local Dev: docker compose up --build\n(Built-In docker-compose.yml :8080)"]
-        D2["Prod Registry Images\ndocker build + push\n(Azure ACR or AWS ECR)"]
-        DocTarget["3 Isolated Containers\nNginx SPA + FastAPI + PostgreSQL"]
+        D1["Full Stack: docker compose -f docker/docker-compose.yml up --build -d\n(Connected 3-Tier Stack on http://localhost:8080)"]
+        D2["Per-Repo Steps 1-10: docker build -> run -> ps -> exec -> logs -> push -> pull\n(Azure ACR / Docker Hub / AWS ECR)"]
+        DocTarget["3 Isolated Containers (nexus5g-net)\nNginx SPA (:8080) -> FastAPI (:8000) -> PostgreSQL (:5432)"]
         D1 --> DocTarget
         D2 --> DocTarget
     end
 
     subgraph T3["Track 3: Kubernetes (Azure AKS / AWS EKS)"]
         direction TB
-        K_Prep["1. az aks / eksctl get-credentials\n2. kubectl create ns & secrets"]
+        K_Prep["1. az aks get-credentials / aws eks update-kubeconfig\n2. kubectl apply -k kubernetes/ (or 00 -> 01 -> 02 -> 03)"]
         subgraph K_PODS["3-Tier Pods in Namespace: nexus5g"]
             direction TB
             K_DB["Tier 1: Database StatefulSet + PVC\nService nexus5g-db:5432"]
