@@ -1,0 +1,59 @@
+flowchart LR
+    subgraph REQ["1. Prerequisites by Track"]
+        direction TB
+        P_VM["VM Track\naz login | Terraform 1.11+\nOptional: Telco_Agent + SSH"]
+        P_DOC["Docker Track\nDocker Engine + Compose\nRegistry: ACR / ECR / Docker Hub"]
+        P_K8S["Kubernetes Track\nkubectl + Docker Images\nAzure CLI (AKS) OR AWS CLI + eksctl (EKS)"]
+    end
+
+    subgraph T1["Track 1: Virtual Machines (Built-In Repo IaC)"]
+        direction TB
+        V1["Method A: ADO Pipelines\nTelco_Agent -> SSH Auto Setup"]
+        V2["Method B: Local TF + Direct SSH\nNo Agent Needed"]
+        VMTarget["Azure 3-Tier VMs (RG-dev)\nFrontend .1.10 | Backend .2.10 | DB .3.10\n(AWS Equivalent: VPC + 3 EC2 + SGs)"]
+        V1 --> VMTarget
+        V2 --> VMTarget
+    end
+
+    subgraph T2["Track 2: Docker Containers"]
+        direction TB
+        D1["Local Dev: docker compose up --build\n(Built-In docker-compose.yml :8080)"]
+        D2["Prod Registry Images\ndocker build + push\n(Azure ACR or AWS ECR)"]
+        DocTarget["3 Isolated Containers\nNginx SPA + FastAPI + PostgreSQL"]
+        D1 --> DocTarget
+        D2 --> DocTarget
+    end
+
+    subgraph T3["Track 3: Kubernetes (Azure AKS / AWS EKS)"]
+        direction TB
+        K_Prep["1. az aks / eksctl get-credentials\n2. kubectl create ns & secrets"]
+        subgraph K_PODS["3-Tier Pods in Namespace: nexus5g"]
+            direction TB
+            K_DB["Tier 1: Database StatefulSet + PVC\nService nexus5g-db:5432"]
+            K_API["Tier 2: Backend Deployment + /health\nService nexus5g-api:8000"]
+            K_UI["Tier 3: Frontend Nginx Deployment\nService LoadBalancer :80"]
+            K_DB --> K_API --> K_UI
+        end
+        K_Prep --> K_DB
+    end
+
+    P_VM --> V1
+    P_VM --> V2
+    P_DOC --> D1
+    P_DOC --> D2
+    P_K8S --> K_Prep
+
+    style REQ fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style T1 fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style T2 fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style T3 fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style K_PODS fill:#1E3A8A,stroke:#172554,color:#FFFFFF
+
+    classDef lav fill:#ECECFF,stroke:#9370DB,color:#1E293B
+    classDef greenBox fill:#047857,stroke:#064E3B,color:#FFFFFF
+    classDef amberBox fill:#B45309,stroke:#78350F,color:#FFFFFF
+    classDef blueBox fill:#2563EB,stroke:#93C5FD,color:#FFFFFF
+
+    class P_VM,P_DOC,P_K8S,V1,V2,D1,D2,K_Prep lav
+    class VMTarget,DocTarget greenBox
+    class K_DB,K_API,K_UI blueBox

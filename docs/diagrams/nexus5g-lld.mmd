@@ -1,0 +1,55 @@
+flowchart LR
+    subgraph CLIENT["Edge / NOC Client"]
+        Browser["NOC Operator Browser\nHTTP :80 -> pip-telco-frontend-dev"]
+    end
+
+    subgraph S1["Subnet 1: Frontend (10.10.1.0/24 | NSG: 22, 80, 443)"]
+        direction TB
+        Nginx["Nginx Reverse Proxy\n/etc/nginx/sites-available/nexus5g"]
+        SPA["React 18 Static SPA (/var/www/html)\nRelative /api/* Client (api.ts)"]
+        Nginx -->|"GET /* try_files"| SPA
+    end
+
+    subgraph S2["Subnet 2: Backend (10.10.2.0/24 | NSG: 22 + 8000 from snet-1 ONLY)"]
+        direction TB
+        AuthMW["Security & RBAC Layer (auth.py)\nPBKDF2-HMAC-SHA256 | HS256 JWT\nAdmin | NOC | Operator | Viewer"]
+        Routes["FastAPI Controllers (main.py)\n/health | /api/auth/login | /api/clusters\n/api/sites/:id | /api/alarms | /api/reports/export"]
+        DBDriver["Data Access Layer (database.py)\npsycopg3 Runtime | SQLite Pytest Fallback"]
+        AuthMW --> Routes --> DBDriver
+    end
+
+    subgraph S3["Subnet 3: Database (10.10.3.0/24 | NSG: 22 + 5432 from snet-2 ONLY)"]
+        direction TB
+        PG["PostgreSQL 14 Engine\nscram-sha-256 (10.0.0.0/8)\nRole: nexus_app | DB: nexus5g"]
+        subgraph TABLES["12 Normalized Relational Tables"]
+            direction TB
+            T1["Topology: clusters, sites, sectors"]
+            T2["Hardware: site_equipment, site_environment, site_power"]
+            T3["Network: core_network_nodes, transmission_links"]
+            T4["Ops & Auth: alarms, kpi_timeseries, automation_policies, users"]
+        end
+        PG --> T1
+        PG --> T2
+        PG --> T3
+        PG --> T4
+    end
+
+    Browser -->|"HTTP :80"| Nginx
+    Nginx -->|"proxy_pass /api/ & /health\n10.10.2.10:8000"| AuthMW
+    DBDriver -->|"TCP :5432\nDATABASE_URL (.env chmod 600)"| PG
+
+    style CLIENT fill:#FFFFDE,stroke:#AAAA33,color:#1E293B
+    style S1 fill:#FFFFDE,stroke:#AAAA33,color:#1E293B
+    style S2 fill:#FFFFDE,stroke:#AAAA33,color:#1E293B
+    style S3 fill:#FFFFDE,stroke:#AAAA33,color:#1E293B
+    style TABLES fill:#1E3A8A,stroke:#172554,color:#FFFFFF
+
+    classDef lav fill:#ECECFF,stroke:#9370DB,color:#1E293B
+    classDef sec fill:#B45309,stroke:#78350F,color:#FFFFFF
+    classDef greenBox fill:#047857,stroke:#064E3B,color:#FFFFFF
+    classDef tbl fill:#2563EB,stroke:#93C5FD,color:#FFFFFF
+
+    class Browser,Nginx,SPA,Routes,DBDriver lav
+    class AuthMW sec
+    class PG greenBox
+    class T1,T2,T3,T4 tbl

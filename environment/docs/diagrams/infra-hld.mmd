@@ -1,0 +1,65 @@
+flowchart LR
+    subgraph VCS["Source Control (telco-projec)"]
+        direction TB
+        Code["environment/{dev,qa,prod}\n+ modules/* (for_each)"]
+        Vars["*.tfvars Nested Maps\n(dev | qa | prod)"]
+        Code --> Vars
+    end
+
+    subgraph PIPE["Automated Terraform CI/CD (pipelines/infra-dev.yml | Telco_Agent)"]
+        direction LR
+        subgraph ST1["Stage 1: Validate"]
+            direction TB
+            V1["TerraformTask@5\nterraform init"]
+            V2["TerraformTask@5\nterraform validate"]
+            V1 --> V2
+        end
+        subgraph ST2["Stage 2: Plan"]
+            P1["TerraformTask@5\nterraform plan -var-file='dev.tfvars'"]
+        end
+        subgraph ST3["Stage 3: Apply"]
+            A1["TerraformTask@5\nterraform apply -var-file='dev.tfvars'"]
+        end
+        V2 --> P1 --> A1
+    end
+
+    subgraph STATE["Remote State Backend"]
+        Blob["Azure Blob Storage State\nrg-tfstate-telco / aq01sa2 / aqlog\n(Lease Lock Active)"]
+    end
+
+    subgraph AZ["Provisioned Azure 3-Tier Topology (RG-dev | centralindia)"]
+        direction TB
+        Net["vnet-telco-dev (10.10.0.0/16)\n3 Subnets + 3 NSGs + 3 Public IPs"]
+        WebVM["Frontend VM: vm-telco-frontend-dev\n10.10.1.10 | Standard_D2als_v6 (22, 80, 443)"]
+        AppVM["Backend VM: vm-telco-backend-dev\n10.10.2.10 | Standard_D2als_v6 (22, 8000 from snet-1)"]
+        DbVM["Database VM: vm-telco-database-dev\n10.10.3.10 | Standard_D2als_v6 (22, 5432 from snet-2)"]
+        Net --> WebVM
+        Net --> AppVM
+        Net --> DbVM
+    end
+
+    Vars -->|"prashant-dev-sc"| V1
+    P1 -->|"Lease Check"| Blob
+    A1 -->|"20 Resources Created"| Net
+
+    style VCS fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style PIPE fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style ST1 fill:#B45309,stroke:#78350F,color:#FFFFFF
+    style ST2 fill:#1D4ED8,stroke:#1E3A8A,color:#FFFFFF
+    style ST3 fill:#047857,stroke:#064E3B,color:#FFFFFF
+    style STATE fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style AZ fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+
+    classDef lav fill:#ECECFF,stroke:#9370DB,color:#1E293B
+    classDef gate fill:#D97706,stroke:#FDE68A,color:#FFFFFF
+    classDef plan fill:#2563EB,stroke:#93C5FD,color:#FFFFFF
+    classDef apply fill:#059669,stroke:#6EE7B7,color:#FFFFFF
+    classDef azGreen fill:#047857,stroke:#064E3B,color:#FFFFFF
+    classDef stateBlue fill:#1E40AF,stroke:#1E3A8A,color:#FFFFFF
+
+    class Code,Vars,Net lav
+    class V1,V2 gate
+    class P1 plan
+    class A1 apply
+    class Blob stateBlue
+    class WebVM,AppVM,DbVM azGreen

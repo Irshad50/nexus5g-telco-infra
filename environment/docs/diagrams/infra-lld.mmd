@@ -1,0 +1,47 @@
+flowchart LR
+    subgraph PARENT["Parent Module: environment/dev/main.tf"]
+        Input["var.rgs | var.virtual_networks\nvar.subnets | var.nsgs\nvar.public_ips | var.vms"]
+    end
+
+    subgraph FOUNDATION["Layer 1: Core Network Modules"]
+        direction TB
+        RG["modules/azurerm_resource_group\nRG-dev (centralindia)"]
+        VNet["modules/azurerm_virtual_network\nvnet-telco-dev (10.10.0.0/16)"]
+        RG --> VNet
+    end
+
+    subgraph ACCESS["Layer 2: Subnets, Security & Edge IP Modules"]
+        direction TB
+        Snet["modules/azurerm_subnet\nfrontend (.1.0/24) | backend (.2.0/24) | db (.3.0/24)"]
+        NSG["modules/azurerm_network_security_group\nPer-Subnet Inbound Rules"]
+        PIP["modules/azurerm_public_ip\n3x Static Standard Public IPs"]
+    end
+
+    subgraph COMPUTE["Layer 3: Virtual Machine Module (modules/azurerm_linux_virtual_machine)"]
+        direction TB
+        Data["data.azurerm_subnet\ndata.azurerm_network_security_group\ndata.azurerm_public_ip"]
+        NIC["azurerm_network_interface (Static Private IP)\n+ azurerm_network_interface_security_group_association"]
+        VM["azurerm_linux_virtual_machine (for_each)\nUbuntu 22.04 Gen2 | NVMe | Standard_D2als_v6"]
+        Data --> NIC --> VM
+    end
+
+    Input --> RG
+    VNet --> Snet
+    RG --> NSG
+    RG --> PIP
+    Snet --> Data
+    NSG --> Data
+    PIP --> Data
+
+    style PARENT fill:#FFFFDE,stroke:#AAAA33,color:#1E293B
+    style FOUNDATION fill:#FFFFDE,stroke:#AAAA33,color:#1E293B
+    style ACCESS fill:#FFFFDE,stroke:#AAAA33,color:#1E293B
+    style COMPUTE fill:#FFFFDE,stroke:#AAAA33,color:#1E293B
+
+    classDef lav fill:#ECECFF,stroke:#9370DB,color:#1E293B
+    classDef dataBox fill:#1E40AF,stroke:#1E3A8A,color:#FFFFFF
+    classDef vmGreen fill:#047857,stroke:#064E3B,color:#FFFFFF
+
+    class Input,RG,VNet,Snet,NSG,PIP,NIC lav
+    class Data dataBox
+    class VM vmGreen

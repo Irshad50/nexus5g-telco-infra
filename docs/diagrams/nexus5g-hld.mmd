@@ -1,0 +1,77 @@
+flowchart LR
+    subgraph SRC["Version Control (4 Azure Repos)"]
+        direction TB
+        Repos["4 Isolated Azure Repos\ntelco-projec | database\nbackend | frontend"]
+        Branch["Branch & PR Workflow\nmain + feature/* Reviews"]
+        Repos --> Branch
+    end
+
+    subgraph CICD["Automated CI/CD & Quality Gates (Azure DevOps | Telco_Agent)"]
+        direction LR
+        ADO["Azure DevOps YAML\n4 Pipelines (infra, db, api, ui)"]
+        subgraph GATES["Pre-Deploy Validation & Test Gates"]
+            direction TB
+            G1["IaC Validation Gate\nterraform validate + plan"]
+            G2["SQL Strict Gate\npsql -v ON_ERROR_STOP=1"]
+            G3["Backend Pytest Gate\npytest tests -v (Auth & RBAC)"]
+            G4["Frontend Build Gate\nNode 20 tsc + vite build"]
+        end
+        ADO --> G1
+        ADO --> G2
+        ADO --> G3
+        ADO --> G4
+    end
+
+    subgraph ENGINE["Infrastructure & Delivery Engine"]
+        direction TB
+        TF["Terraform Core Engine\nhashicorp/azurerm v5.16.0"]
+        TFState["Azure Blob Remote State\nLease Lock (aq01sa2 / aqlog)"]
+        TFMod["Reusable Child Modules\nfor_each + prashant-dev-sc"]
+        SSHChan["Encrypted SSH Delivery\ntelco-*-ssh-sc (VNet)"]
+        TF --> TFState
+        TF --> TFMod
+    end
+
+    subgraph AZURE["Microsoft Azure 3-Tier Cloud (RG-dev | vnet-telco-dev 10.10.0.0/16)"]
+        direction TB
+        WebTier["Frontend Tier (10.10.1.0/24)\nvm-telco-frontend-dev (.1.10)\nNginx :80/:443 + React 18 SPA"]
+        AppTier["Backend Tier (10.10.2.0/24)\nvm-telco-backend-dev (.2.10)\nFastAPI + Uvicorn :8000 (systemd)"]
+        DbTier["Database Tier (10.10.3.0/24)\nvm-telco-database-dev (.3.10)\nPostgreSQL 14 :5432 (nexus5g)"]
+    end
+
+    subgraph OPS["Runtime Reliability & NOC Operations"]
+        direction TB
+        Obs["Health & SLA Monitoring\ncurl /health | systemd Restart=always\n99.4% NOC SLA | Alarm Ack"]
+    end
+
+    Branch --> ADO
+    G1 --> TF
+    TFMod --> WebTier
+    TFMod --> AppTier
+    TFMod --> DbTier
+    G2 --> SSHChan
+    G3 --> SSHChan
+    G4 --> SSHChan
+    SSHChan --> WebTier
+    SSHChan --> AppTier
+    SSHChan --> DbTier
+    WebTier --> Obs
+    AppTier --> Obs
+    DbTier --> Obs
+
+    style SRC fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style CICD fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style GATES fill:#B91C1C,stroke:#7F1D1D,color:#FFFFFF
+    style ENGINE fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style AZURE fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+    style OPS fill:#FFFFDE,stroke:#AAAA33,color:#0F172A
+
+    classDef lavNode fill:#ECECFF,stroke:#9370DB,color:#1E293B
+    classDef gateItem fill:#DC2626,stroke:#FCA5A5,color:#FFFFFF
+    classDef azureGreen fill:#047857,stroke:#064E3B,color:#FFFFFF
+    classDef azureBlue fill:#1E40AF,stroke:#1E3A8A,color:#FFFFFF
+
+    class Repos,Branch,ADO,TF,TFMod,SSHChan,Obs lavNode
+    class G1,G2,G3,G4 gateItem
+    class TFState azureBlue
+    class WebTier,AppTier,DbTier azureGreen

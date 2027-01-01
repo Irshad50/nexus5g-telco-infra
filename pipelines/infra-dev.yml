@@ -1,0 +1,90 @@
+pool: Nextops_Agent
+
+trigger:
+  branches:
+    include:
+      - main
+      - feature/*
+  paths:
+    include:
+      - environment/dev/*
+      - modules/*
+
+pr:
+  - main
+
+stages:
+  - stage: Validate
+    displayName: Terraform Init & Validate (Dev)
+    jobs:
+      - job: ValidateJob
+        displayName: Init and Validate
+        steps:
+          - task: TerraformTask@5
+            inputs:
+              provider: 'azurerm'
+              command: 'init'
+              workingDirectory: '$(System.DefaultWorkingDirectory)/environment/dev'
+              backendServiceArm: 'prashant-dev-sc'
+              backendAzureRmResourceGroupName: 'rg-tfstate-nextops'
+              backendAzureRmStorageAccountName: 'aq01sa2'
+              backendAzureRmContainerName: 'aqlog'
+              backendAzureRmKey: 'dev_terraform.tfstate'
+
+          - task: TerraformTask@5
+            inputs:
+              provider: 'azurerm'
+              command: 'validate'
+              workingDirectory: '$(System.DefaultWorkingDirectory)/environment/dev'
+
+  - stage: Plan
+    displayName: Terraform Plan (Dev)
+    dependsOn: Validate
+    jobs:
+      - job: PlanJob
+        displayName: Plan Dev Infra
+        steps:
+          - task: TerraformTask@5
+            inputs:
+              provider: 'azurerm'
+              command: 'init'
+              workingDirectory: '$(System.DefaultWorkingDirectory)/environment/dev'
+              backendServiceArm: 'prashant-dev-sc'
+              backendAzureRmResourceGroupName: 'rg-tfstate-nextops'
+              backendAzureRmStorageAccountName: 'aq01sa2'
+              backendAzureRmContainerName: 'aqlog'
+              backendAzureRmKey: 'dev_terraform.tfstate'
+
+          - task: TerraformTask@5
+            inputs:
+              provider: 'azurerm'
+              command: 'plan'
+              workingDirectory: '$(System.DefaultWorkingDirectory)/environment/dev'
+              environmentServiceNameAzureRM: 'prashant-dev-sc'
+              commandOptions: '-var-file="dev.tfvars"'
+
+  - stage: Apply
+    displayName: Terraform Apply (Dev)
+    dependsOn: Plan
+    jobs:
+      - job: ApplyJob
+        displayName: Apply Dev Infra
+        steps:
+          - task: TerraformTask@5
+            inputs:
+              provider: 'azurerm'
+              command: 'init'
+              workingDirectory: '$(System.DefaultWorkingDirectory)/environment/dev'
+              backendServiceArm: 'prashant-dev-sc'
+              backendAzureRmResourceGroupName: 'rg-tfstate-nextops'
+              backendAzureRmStorageAccountName: 'aq01sa2'
+              backendAzureRmContainerName: 'aqlog'
+              backendAzureRmKey: 'dev_terraform.tfstate'
+
+          - task: TerraformTask@5
+            inputs:
+              provider: 'azurerm'
+              command: 'apply'
+              workingDirectory: '$(System.DefaultWorkingDirectory)/environment/dev'
+              environmentServiceNameAzureRM: 'prashant-dev-sc'
+              commandOptions: '-var-file="dev.tfvars"'
